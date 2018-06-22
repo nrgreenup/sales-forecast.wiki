@@ -8,8 +8,8 @@ _Introductory Information_
 _Data Cleaning and Analysis_   
 [Data Import](#data-import)    
 [Preliminary Analyses: Retail Sales Time Series](#preliminary-analyses)   
-[Naive Forecast](#naive-forecast)
-
+[Naive Forecast](#naive-forecast)   
+[Holt-Winters Forecast](#holt-winters-forecast)   
 _Concluding Remarks and Information_   
 
 ## Introduction 
@@ -18,14 +18,59 @@ In this report, I examine the characteristics of monthly time series data on nat
 NOTE: The following report provides a detailed description of my analyses. To obtain the files used for analysis, see the repository home page.
 
 ## Data source
-Data for these analyses are taken from the [US Census Bureau](https://www.census.gov/econ/currentdata/dbsearch?program=MRTS&startYear=1992&endYear=2018&categories=44000&dataType=SM&geoLevel=US&notAdjusted=1&submit=GET+DATA&releaseScheduleId=). Values are national monthly sales for all retail trade, beginning in January 1992 and ending in December 2017. The minimum monthly sales was $131B and the maximum was $502B.
+Data for these analyses are taken from the [US Census Bureau](https://www.census.gov/econ/currentdata/dbsearch?program=MRTS&startYear=1992&endYear=2018&categories=44000&dataType=SM&geoLevel=US&notAdjusted=1&submit=GET+DATA&releaseScheduleId=), [Quandl's Federal Reserve Economic Data](https://www.quandl.com/data/FRED-Federal-Reserve-Economic-Data), and the [OECD](https://data.oecd.org/leadind/consumer-confidence-index-cci.htm). The time series of interest, taken from the Census Bureau, is national monthly sales for all retail trade, beginning in January 1992 and ending in December 2017. The minimum monthly sales was $131B and the maximum was $502B. Four additional time series objects are taken from Quandl and OECD and are considered as potential exogenous regressors for the dynamic regression forecast.
 
 ## Data Cleaning and Analysis
 ### Data Import
+I first load the necessary packages for the analyses. Please note that in addition to the following packages, it is important to establish an account with Quandl and set the account's personalized API key using the command `Quandl.api.key` from the `Quandl` package.
+```{r}
+library(forecast)
+library(tseries)
+library(astsa)
+library(ggplot2)
+library(RColorBrewer)
+library(Quandl)
+```
+I next import the five time series as follows: 
+```{r}
+### Monthly sales, set to read in billions
+sales <- ts(read.csv("retail_sales.csv")[2], start = c(1992,1), frequency = 12)
+sales <- sales/1000
+
+### Consumer Price Index, civilian labor force participation, personal disposable income
+tsraw <- Quandl(c('FRED/CPIAUCSL',
+               'FRED/CIVPART', 'FRED/DSPIC96'),
+               collapse = "monthly", type = "ts",
+               start_date = "1991-12-31", end_date = "2017-12-31")
+
+### Consumer Confidence Index
+CCI <- ts(read.csv("CCI.csv", skip = 384)[7],
+          start= c(1992,1), frequency = 12) 
+colnames(CCI) <- c("CCI")
+
+### Join time series into single 'ts' object
+ts <- ts.intersect(sales, tsraw, CCI)
+colnames(ts) <- c("SALES", "CPI", "CIVLABPART", "DISPINC", "CCI")
+rm(tsraw, CCI, sales)
+
+### Examine prelimary correlations
+cor(ts)
+                SALES        CPI CIVLABPART    DISPINC        CCI
+SALES       1.0000000  0.9517332 -0.8147752  0.9586708 -0.2435552
+CPI         0.9517332  1.0000000 -0.8706670  0.9888683 -0.3738108
+CIVLABPART -0.8147752 -0.8706670  1.0000000 -0.8259082  0.3124238
+DISPINC     0.9586708  0.9888683 -0.8259082  1.0000000 -0.3176583
+CCI        -0.2435552 -0.3738108  0.3124238 -0.3176583  1.0000000
+```
 
 ### Preliminary Analyses
 I begin by visually examining characteristics of the monthly retail sales time series. The time series plot indicates a clear upward trend and seasonality in the series. The seasonal plot indicates that retail sales are highest in December and November and lowest in January and February. Forecasting models must account for both the apparent trend and seasonality. In addition, there is a clear dip in sales corresponding with the late-2000s financial crisis, though sales steadily rebound in the 2010s.
 ```{r}
+### Define universal graphics options used repeatedly throughout analyses
+test_xlim <- xlim(2013.000 , 2018.000)
+title_center <- theme(plot.title = element_text(hjust = 0.5)) 
+
+### Plot
 plot_sales <- autoplot(ts[,"SALES"], ts.colour = "black") + 
   labs(title = "Monthly Retail Sales (in billions)",
        x = "Year", 
@@ -95,4 +140,21 @@ for (h in 1:12) {
 }
 ```
 
-*** MORE COMING SOON ***
+### Holt-Winters Forecast
+I next implement a Holt-Winters (HW) forecast. The HW method uses exponential smoothing whereby forecasts are a function of past observations, with more recent observations weighted more than observations from the more distant past.
+Additionally, the HW forecast should improve upon the naive forecast because it appropriately models the observed trend and seasonality in the retail sales series. Importantly, seasonality in a Holt-Winters method can take one of two forms: additive or multiplicative. An additive model is appropriate when the seasonal variability is constant across all levels of the series, whereas a multiplicative model is appropriate when variability changes with the level of the series. As previously discussed, the latter is true of the retail sales series. Thus, I implement a multiplicative model here:
+```{r}
+hwSALES <- hw(train[,"SALES"], h = 60, seasonal = "multiplicative")
+hw_plot <- autoplot(hwSALES, series = "Forecast") + 
+           forecast::autolayer(test[,"SALES"], series = "Test data") +
+           labs(title = "Holt-Winters Multiplicative Forecasts",
+                x = "Year" , 
+                y = "Retail Sales (in billions)",
+                fill = "confidence interval") +
+           test_xlim +
+           title_center 
+print(hw_plot)
+accuracy(hwSALES, test[,"SALES"])
+```
+Based solely on the forecast plot, it is immediately apparent that the HW forecast significantly outperforms the naive forecast. It clearly accounts for both the trend, and perhaps more importantly seasonality, in the series. Indeed, the MAE is much better for this forecast as well. Whereas the MAE was $32.29B for the naive forecast, it is only $7.45B for the HW model. On average, the HW forecast errs from the observed test data by just $7.45B. Seeing as the scale of the data is in the $300B-$500B range, a MAE of roughly $7B is pretty good. Still, I will see if I can produce other forecasts that improve upon the HW model.
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-hw_forecast.png" width="500">
