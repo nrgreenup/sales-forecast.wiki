@@ -198,3 +198,5 @@ The optimization algorithm selects an ARIMA(2,1,1,)(1,1,2)12. Importantly, as se
 
 The ARIMA forecast performs spectacularly. While the MAE of $7B was low for the Holt-Winters forecast, it is even lower for the ARIMA forecast: $4.8B. Again, given that monthly retail sales range between $300B-$500B, a mean absolute error of under $5B indicates an incredibly strong forecast. I will attempt to improve upon this as well, but it is a very strong forecasting model as is.
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_forecast.png" width="500">
+
+**MORE COMING SOON**
