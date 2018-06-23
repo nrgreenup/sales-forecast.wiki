@@ -10,6 +10,8 @@ _Data Cleaning and Analysis_
 [Preliminary Analyses: Retail Sales Time Series](#preliminary-analyses)   
 [Naive Forecast](#naive-forecast)   
 [Holt-Winters Forecast](#holt-winters-forecast)   
+[ARIMA Forecast](#arima-forecast)   
+
 _Concluding Remarks and Information_   
 
 ## Introduction 
@@ -91,7 +93,6 @@ plot_seasonality <- ggseasonplot(ts[,"SALES"], col = seasonplot_colors) +
                     theme(plot.title = element_text(hjust = 0.5)) 
 print(plot_seasonality)
 ```
-
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot_seasonality.png" width="500">
 
 ### Naive Forecast
@@ -158,3 +159,42 @@ accuracy(hwSALES, test[,"SALES"])
 ```
 Based solely on the forecast plot, it is immediately apparent that the HW forecast significantly outperforms the naive forecast. It clearly accounts for both the trend, and perhaps more importantly seasonality, in the series. Indeed, the MAE is much better for this forecast as well. Whereas the MAE was $32.29B for the naive forecast, it is only $7.45B for the HW model. On average, the HW forecast errs from the observed test data by just $7.45B. Seeing as the scale of the data is in the $300B-$500B range, a MAE of roughly $7B is pretty good. Still, I will see if I can produce other forecasts that improve upon the HW model.
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-hw_forecast.png" width="500">
+
+### ARIMA Forecast
+I next use an ARIMA (ARIMA) forecast to see if I can improve upon the HW forecast. SARIMA models are notated SARIMA(p,d,q)(P,D,Q)m, where:   
+   - (p,d,q) is the non-seasonal part of the model and (P,D,Q)m is the seasonal part of the model 
+   - p and P denote the non-seasonal and seasonal autoregressive parameters of the model, where past values of the series (Y<sub>t-h</sub>) are used as predictors of the current value of the series (Y<sub>t</sub>)
+   - d and D denote the number of non-seasonal and seasonal differences required to make the series stationary
+   - q and Q denote the moving average component of the model, where past error values are used as predictors of the current values of the series
+   - m denotes the seasonal period
+
+I implement the ARIMA using the `auto.arima` function. This function automatically selects the best fitting ARIMA model by selecting the number of differences required using KPSS unit root tests and then minimizing the AICc.
+``` {r}
+### Fit ARIMA and check diagnostics
+arimaSALES <- auto.arima(train[,"SALES"], lambda = sales_lambda)
+png("plot-arima_residuals.png")
+checkresiduals(arimaSALES)
+dev.off()
+mean(residuals(arimaSALES))
+
+### Plot forecast
+arimaFCAST <- arimaSALES %>% forecast(h = 60)
+arima_plot <- arimaFCAST %>% autoplot() +
+              autolayer(test[,"SALES"], series = "Test data") +
+              labs(title = "ARIMA(2,1,1)(1,1,2)[12] Forecast",
+                   x = "Year", 
+                   y = "Retail Sales (in billions)",
+                   fill = "confidence interval") +
+              test_xlim +
+              title_center 
+print(arima_plot)
+ggsave("plot-arima_forecast.png")
+
+### Forecast accuracy
+accuracy(arimaFCAST, test[,"SALES"])
+```
+The optimization algorithm selects an ARIMA(2,1,1,)(1,1,2)12. Importantly, as seen in the residual diagnostic plots below, the residuals have a mean equal to zero and are at most slightly correlated (except for stronger correlation during the late 2000s recession). Thus, while the residuals are not perfectly white noise, they should suffice for the task at hand here.
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_residuals.png" width="500">
+
+The ARIMA forecast performs spectacularly. While the MAE of $7B was low for the Holt-Winters forecast, it is even lower for the ARIMA forecast: $4.8B. Again, given that monthly retail sales range between $300B-$500B, a mean absolute error of under $5B indicates an incredibly strong forecast. I will attempt to improve upon this as well, but it is a very strong forecasting model as is.
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_forecast.png" width="500">
