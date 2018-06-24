@@ -193,10 +193,40 @@ ggsave("plot-arima_forecast.png")
 ### Forecast accuracy
 accuracy(arimaFCAST, test[,"SALES"])
 ```
-The optimization algorithm selects an ARIMA(2,1,1,)(1,1,2)12. Importantly, as seen in the residual diagnostic plots below, the residuals have a mean equal to zero and are at most slightly correlated (except for stronger correlation during the late 2000s recession). Thus, while the residuals are not perfectly white noise, they should suffice for the task at hand here.
+The optimization algorithm selects an ARIMA(2,1,1,)(1,1,2)12. Importantly, as seen in the residual diagnostic plots below, the residuals have a mean equal to zero and are at most slightly correlated (except for stronger correlation during the late 2000s recession). Thus, while the residuals are not perfectly white noise, they should suffice for the task at hand here. 
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_residuals.png" width="500">
 
 The ARIMA forecast performs spectacularly. While the MAE of $7B was low for the Holt-Winters forecast, it is even lower for the ARIMA forecast: $4.8B. Again, given that monthly retail sales range between $300B-$500B, a mean absolute error of under $5B indicates an incredibly strong forecast. I will attempt to improve upon this as well, but it is a very strong forecasting model as is.
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_forecast.png" width="500">
+
+I noted above that the residuals for the ARIMA model are not completely a white noise process. We could, of course, also implement a model that more fully satisfies this essential assumption. In order to do so, we must find a higher order model that more completely picks up the dynamics of the series. I implement a `for` loop across the non-seasonal and seasonal AR components (p and P) of the model and find the lowest order model that passes the Box-Ljung Q test. The null hypothesis for this test is that the residuals are white noise; thus, we are looking for a p-value above 0.05. The lowest order model that passes formal testing for white noise residuals is an ARIMA(8,1,1,3,1,2)[12]. 
+```{r}
+for (i in 5:10) {
+  for (k in 2:4) {
+    arimaBL <- forecast::Arima(train[,"SALES"],
+                             order = c(i,1,1), seasonal = list(order = c(k,1,2), period = 12))
+    checkresiduals(arimaBL)
+  }
+}
+
+arimaBL <- forecast::Arima(train[,"SALES"], 
+                         order = c(8,1,1), seasonal = list(order = c(3,1,2), period = 12))
+
+arimaFCASTBL <- arimaBL %>% forecast(h = 60)
+arima_plotBL <- arimaFCASTBL %>% autoplot() +
+  autolayer(test[,"SALES"], series = "Test data") +
+  labs(title = "ARIMA(8,1,1)(3,1,2)[12] Forecast",
+       x = "Year", 
+       y = "Retail Sales (in billions)",
+       fill = "confidence interval") +
+  test_xlim +
+  title_center 
+print(arima_plotBL)
+
+accuracy(arimaFCASTBL, test[,"SALES"])
+```
+The MAE for the ARIMA(8,1,1)(3,1,2)[12] forecast is $7.6B. Thus, the model is on par with the Holt-Winters forecast, but performs worse than the ARIMA(2,1,1,)(1,1,2)[12] forecast.   
+
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_forecastBLtest.png" width="500">
 
 **MORE COMING SOON**
