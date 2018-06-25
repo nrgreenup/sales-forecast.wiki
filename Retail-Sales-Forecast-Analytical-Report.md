@@ -11,6 +11,7 @@ _Data Cleaning and Analysis_
 [Naive Forecast](#naive-forecast)   
 [Holt-Winters Forecast](#holt-winters-forecast)   
 [ARIMA Forecast](#arima-forecast)   
+[Dynamic Regression Forecast](#dynamic-regression-forecast)
 
 _Concluding Remarks and Information_   
 
@@ -22,8 +23,7 @@ NOTE: The following report provides a detailed description of my analyses. To ob
 ## Data Sources
 Data for these analyses are taken from the [US Census Bureau](https://www.census.gov/econ/currentdata/dbsearch?program=MRTS&startYear=1992&endYear=2018&categories=44000&dataType=SM&geoLevel=US&notAdjusted=1&submit=GET+DATA&releaseScheduleId=), [Quandl's Federal Reserve Economic Data](https://www.quandl.com/data/FRED-Federal-Reserve-Economic-Data), and the [OECD](https://data.oecd.org/leadind/consumer-confidence-index-cci.htm). The time series of interest, taken from the Census Bureau, is national monthly sales for all retail trade, beginning in January 1992 and ending in December 2017. The minimum monthly sales was $131B and the maximum was $502B. Four additional time series objects are taken from Quandl and OECD and are considered as potential exogenous regressors for the dynamic regression forecast.
 
-## Data Cleaning and Analysis
-### Data Import
+## Data Import
 I first load the necessary packages for the analyses. Please note that in addition to the following packages, it is important to establish an account with Quandl and set the account's personalized API key using the command `Quandl.api.key` from the `Quandl` package.
 ```{r}
 library(forecast)
@@ -65,7 +65,7 @@ DISPINC     0.9586708  0.9888683 -0.8259082  1.0000000 -0.3176583
 CCI        -0.2435552 -0.3738108  0.3124238 -0.3176583  1.0000000
 ```
 
-### Preliminary Analyses
+## Preliminary Analyses
 I begin by visually examining characteristics of the monthly retail sales time series. The time series plot indicates a clear upward trend and seasonality in the series. The seasonal plot indicates that retail sales are highest in December and November and lowest in January and February. Forecasting models must account for both the apparent trend and seasonality. In addition, there is a clear dip in sales corresponding with the late-2000s financial crisis, though sales steadily rebound in the 2010s.
 ```{r}
 ### Define universal graphics options used repeatedly throughout analyses
@@ -95,7 +95,7 @@ print(plot_seasonality)
 ```
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot_seasonality.png" width="500">
 
-### Naive Forecast
+## Naive Forecast
 I begin with the most simplistic forecasting method for these data: the naive forecast. Where Y<sub>t</sub> is the final observation in the training data, the naive method forecasts all future values of the series to be Y<sub>t</sub>. Because this method simply sets all forecast values to the value of the last observed point in the series, it should miss out on the observed trend and seasonality in the retail sales series. 
 
 Before fitting and evaluating the naive forecast, I specify the Box-Cox lambda parameter that will be used in many of the forecasting models. The time series plot clearly shows that the variance increases with the level of the series; in such cases, a transformation is often useful to stabilize the variation in the series. Box-Cox transformations perform this task well. Of course, when forecasting, we must back-transform the data so that the forecasts are on the scale of the original data. Thankfully, the `forecast` package handles these back-transformations easily. For more detail on Box-Cox transformations, see [Hyndman and Athanasopoulos'](https://www.otexts.org/fpp/2/4) exceptional text on time series forecasting. 
@@ -141,7 +141,7 @@ for (h in 1:12) {
 }
 ```
 
-### Holt-Winters Forecast
+## Holt-Winters Forecast
 I next implement a Holt-Winters (HW) forecast. The HW method uses exponential smoothing whereby forecasts are a function of past observations, with more recent observations weighted more than observations from the more distant past.
 Additionally, the HW forecast should improve upon the naive forecast because it appropriately models the observed trend and seasonality in the retail sales series. Importantly, seasonality in a Holt-Winters method can take one of two forms: additive or multiplicative. An additive model is appropriate when the seasonal variability is constant across all levels of the series, whereas a multiplicative model is appropriate when variability changes with the level of the series. As previously discussed, the latter is true of the retail sales series. Thus, I implement a multiplicative model here:
 ```{r}
@@ -160,7 +160,7 @@ accuracy(hwSALES, test[,"SALES"])
 Based solely on the forecast plot, it is immediately apparent that the HW forecast significantly outperforms the naive forecast. It clearly accounts for both the trend, and perhaps more importantly seasonality, in the series. Indeed, the MAE is much better for this forecast as well. Whereas the MAE was $32.29B for the naive forecast, it is only $7.45B for the HW model. On average, the HW forecast errs from the observed test data by just $7.45B. Seeing as the scale of the data is in the $300B-$500B range, a MAE of roughly $7B is pretty good. Still, I will see if I can produce other forecasts that improve upon the HW model.
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-hw_forecast.png" width="500">
 
-### ARIMA Forecast
+## ARIMA Forecast
 I next use an ARIMA (ARIMA) forecast to see if I can improve upon the HW forecast. SARIMA models are notated SARIMA(p,d,q)(P,D,Q)m, where:   
    - (p,d,q) is the non-seasonal part of the model and (P,D,Q)m is the seasonal part of the model 
    - p and P denote the non-seasonal and seasonal autoregressive parameters of the model, where past values of the series (Y<sub>t-h</sub>) are used as predictors of the current value of the series (Y<sub>t</sub>)
@@ -193,7 +193,7 @@ ggsave("plot-arima_forecast.png")
 ### Forecast accuracy
 accuracy(arimaFCAST, test[,"SALES"])
 ```
-The optimization algorithm selects an ARIMA(2,1,1,)(1,1,2)12. Importantly, as seen in the residual diagnostic plots below, the residuals have a mean equal to zero and are at most slightly correlated (except for stronger correlation during the late 2000s recession). Thus, while the residuals are not perfectly white noise, they should suffice for the task at hand here. 
+The optimization algorithm selects an ARIMA(2,1,1)(1,1,2)12. Importantly, as seen in the residual diagnostic plots below, the residuals have a mean equal to zero and are at most slightly correlated (except for stronger correlation during the late 2000s recession). Thus, while the residuals are not perfectly white noise, they should suffice for the task at hand here. 
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_residuals.png" width="500">
 
 The ARIMA forecast performs spectacularly. While the MAE of $7B was low for the Holt-Winters forecast, it is even lower for the ARIMA forecast: $4.8B. Again, given that monthly retail sales range between $300B-$500B, a mean absolute error of under $5B indicates an incredibly strong forecast. I will attempt to improve upon this as well, but it is a very strong forecasting model as is.
@@ -229,4 +229,30 @@ The MAE for the ARIMA(8,1,1)(3,1,2)[12] forecast is $7.6B. Thus, the model is on
 
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-arima_forecastBLtest.png" width="500">
 
-**MORE COMING SOON**
+## Dynamic Regression Forecast
+To this point, all for the forecasts have used only the past characteristics of the retail series to predict future values. A dynamic regression model allows external information to be used in calculating forecasts. Here, I use the Consumer Price Index (CPI) as an exogenous regressor predicting retail sales. Thus, I examine whether including changes over time in prices provides valuable forecasting information. Looking at the CPI series, it is clear that it has an upward trend over time. 
+
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-CPI_series.png" width="500">
+
+In order to use CPI as an exogenous regressor for the retail sales forecast, I must fit an ARIMA model for CPI using the training data. I must then forecast the CPI series. In doing so, I have forecasted values of CPI that can be used in forecasting retail sales. The best fitting model for the CPI series is an ARIMA(0,1,3)(0,0,1)[12]. I do so as follows:
+``` {r}
+## Define forecast values for CPI as XREG
+cpiFCAST <- auto.arima(train[,"CPI"]) %>% forecast(h = 60)
+str(cpiFCAST)
+
+## Fit XREG model
+xregSALES <- auto.arima(train[,"SALES"], d = 1, xreg = train[,"CPI"])
+
+## Forecast sales using CPI ARIMA forecast values as XREG
+xregFCAST <- xregSALES %>% forecast(h = 60, xreg = cpiFCAST$mean)
+```
+The best fitting model for the retail sales series, including CPI as an exogenous regressor, is an ARIMA(2,1,1)(0,1,2)[12]. Looking at the forecast visualization, the model seems to perform quite well. The forecast performs exceptionally well for 2013 but slowly begins to falter as the forecast range increases. The MAE for this forecast is $6.2B. Thus, while it is not quite as strong as the best performing ARIMA that excludes exogenous regressors, it does outperform the Holt-Winters forecast. All in all, the dynamic regression forecast is quite accurate. 
+
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-xreg_forecast.png" width="500">
+
+## Summary
+
+## Code for additional forecasts
+*** COMING SOON**
+
+
