@@ -273,6 +273,7 @@ In addition to the forecasts discussed above, I also implemented forecasts using
    - ETS is similar to a Holt-Winters model, but uses different optimization methods (see [Hyndman](https://robjhyndman.com/hyndsight/estimation2/))
    - Dynamic harmonic regression uses Fourier terms (sines and cosines) to model the periodic seasonality in the series
    - TBATS models use trigonometric terms for seasonality, allowing for more complex seasonal modeling   
+
 The code to produce these forecasts is below:
 ```{r}
 # ETS Forecast ------------------------------------------------------------
