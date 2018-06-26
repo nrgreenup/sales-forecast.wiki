@@ -14,6 +14,8 @@ _Data Cleaning and Analysis_
 [Dynamic Regression Forecast](#dynamic-regression-forecast)
 
 _Concluding Remarks and Information_   
+[Summary of Findings](#summary-of-findings)   
+[Code for Additional Forecasts](#code-for-additional-forecasts)
 
 ## Introduction 
 In this report, I examine the characteristics of monthly time series data on national retail sales (in the US). I then split the time series into training and testing subsets and evaluate four forecasting models: naive, Holt-Winters exponential smoothing, ARIMA, and dynamic regression using the Consumer Price Index as an exogenous regressor. Results indicate that the ARIMA forecast performs the best, though the Holt-Winters and dynamic regression models both provide strong forecasts.
@@ -94,6 +96,10 @@ plot_seasonality <- ggseasonplot(ts[,"SALES"], col = seasonplot_colors) +
 print(plot_seasonality)
 ```
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot_seasonality.png" width="500">
+
+Lastly, the slow decay evident in the ACF indicates the likely presence of a unit root. Augmented Dickey-Fuller and KPSS tests confirm this. Both the ACF and PACF also indicate clear seasonality, in line with prior findings.
+
+<img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot_sales-ACF_PACF.png" width="500">
 
 ## Naive Forecast
 I begin with the most simplistic forecasting method for these data: the naive forecast. Where Y<sub>t</sub> is the final observation in the training data, the naive method forecasts all future values of the series to be Y<sub>t</sub>. Because this method simply sets all forecast values to the value of the last observed point in the series, it should miss out on the observed trend and seasonality in the retail sales series. 
@@ -250,9 +256,84 @@ The best fitting model for the retail sales series, including CPI as an exogenou
 
 <img src="https://github.com/nrgreenup/sales-forecast/blob/master/graphs/plot-xreg_forecast.png" width="500">
 
-## Summary
+## Summary of Findings
+I evaluate four forecasting methods for retail sales. Preliminary analyses indicate that the retail sales time series has a clear upward trend and seasonality, both of which must be accounted for in forecasting. The mean absolute errors for the four forecasts are as follows: 
 
-## Code for additional forecasts
-*** COMING SOON**
+|Forecasting Model   |Mean Absolute Error (MAE)   |
+|---                 |---                         | 
+|Naive               |$32.29B                     |
+|Holt-Winters        |$7.45B                      |
+|ARIMA               |$4.80B                      |
+|Dynamic Regression  |$6.21B                      |
 
+The final three forecasts all perform exceptionally well. However, in the end, the ARIMA forecast prevails. A 5-year monthly ARIMA forecast errs, on average, by under $5B. Given that monthly retail sales range from $300-$500B, such a small average error indicates an exceptionally strong forecasting model.
 
+## Code for Additional Forecasts
+In addition to the forecasts discussed above, I also implemented forecasts using 3 other alternative methods: ETS, dynamic harmonic regression, and TBATS. Each of them performed worse than the ARIMA forecast. To briefly summarize each of these methods:
+   - ETS is similar to a Holt-Winters model, but uses different optimization methods (see [Hyndman](https://robjhyndman.com/hyndsight/estimation2/))
+   - Dynamic harmonic regression uses Fourier terms (sines and cosines) to model the periodic seasonality in the series
+   - TBATS models use trigonometric terms for seasonality, allowing for more complex seasonal modeling   
+The code to produce these forecasts is below:
+```{r}
+# ETS Forecast ------------------------------------------------------------
+### Plot
+etsSALES <- ets(train[,"SALES"], lambda = sales_lambda)
+etsFCAST <- etsSALES %>% forecast(h = 60)
+ets_plot <- autoplot(etsFCAST) + 
+            forecast::autolayer(test[,"SALES"], series = "Test data") +
+            labs(title = "ETS(A,Ad,A) Forecast",
+                 x = "Year",
+                 y = "Retail Sales (in billions)",
+                 fill = "confidence interval") +
+            test_xlim +
+            title_center 
+ets_plot
+ggsave("plot-ets_forecast.png")
+
+### Forecast Accuracy
+accuracy(etsFCAST, test[,"SALES"])
+
+# Harmonic Regression Forecast --------------------------------------------
+### Find max order of Fourier terms
+for (k in 3:6) {
+  print(auto.arima(train[,"SALES"], xreg = fourier(train[,"SALES"], K = k),
+                   lambda = "auto"))
+}
+
+### Plot (using max order = 6 for Fourier terms)
+harmonicSALES <- auto.arima(train[,"SALES"], xreg = fourier(train[,"SALES"], K = 6),
+                            lambda = sales_lambda)
+harmonicFCAST <- harmonicSALES %>% forecast(xreg = fourier(train[,"SALES"], K = 6, h = 60))
+
+harmonic_plot <- harmonicFCAST %>% autoplot() +
+                 autolayer(test[,"SALES"], series = "Test data") +
+                 labs(title = "Harmonic Forecast with Max Fourier Order = 6",
+                      x = "Year" , 
+                      y = "Retail Sales (in billions)",
+                      fill = "confidence interval") +
+                 test_xlim +
+                 title_center 
+harmonic_plot
+ggsave("plot-harmonic_forecast.png")
+
+### Forecast Accuracy
+accuracy(harmonicFCAST, test[,"SALES"])
+
+# TBATS Forecast ----------------------------------------------------------
+### Plot
+tbatsSALES <- tbats(train[,"SALES"])
+tbatsFCAST <- tbatsSALES %>% forecast(h = 60)
+tbats_plot <- tbatsFCAST %>% autoplot() +
+              autolayer(test[,"SALES"], series = "Test data") +
+              labs(title = "TBATS Forecast",
+                   x = "Year" ,
+                   y = "Retail Sales (in billions)",
+                   fill = "confidence interval") +
+              test_xlim +
+              title_center 
+tbats_plot
+ggsave("plot-tbats_forecast.png")
+
+### Forecast Accuracy
+accuracy(tbatsFCAST, test[,"SALES"])
+```
