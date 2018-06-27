@@ -1,5 +1,3 @@
-# Retail Sales Forecasts
-
 ## Contents
 _Introductory Information_    
 [Introduction](#introduction)   
